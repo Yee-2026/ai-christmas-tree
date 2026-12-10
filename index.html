@@ -345,6 +345,37 @@ function addPhoto(img){
   items.push({type:0,tex,tree:[Math.cos(a)*r,TREE_HEIGHT*h+.2,Math.sin(a)*r],scat:scatterPt(),sizeT:.95,sizeS:2.4,rot:(R()-.5)*.35,sd:R()*.5,m:mixT,f:0,born:time});
 }
 
+/* ================== photos shipped with the page, hung on the tree ================== */
+const HANG_PHOTOS=['photos/p01.jpg','photos/p02.jpg','photos/p03.jpg','photos/p04.jpg','photos/p05.jpg','photos/p06.jpg','photos/p07.jpg',
+  'photos/p08.jpg','photos/p09.jpg','photos/p10.jpg','photos/p11.jpg','photos/p12.jpg','photos/p13.jpg','photos/p14.jpg'];
+function hangCard(img){ // polaroid card + gold thread, whole photo visible (contain fit)
+  const W=384,H=512,c=document.createElement('canvas'); c.width=W; c.height=H; const g=c.getContext('2d');
+  const cx=W/2, cardX=18, cardY=46, cardW=W-cardX*2, cardH=H-cardY-16;
+  g.strokeStyle='rgba(255,228,172,.9)'; g.lineWidth=3; g.beginPath(); g.moveTo(cx,0); g.lineTo(cx,cardY+2); g.stroke();
+  g.fillStyle='rgba(255,242,210,.95)'; g.beginPath(); g.arc(cx,cardY+1,5.5,0,TAU); g.fill();
+  g.save(); g.shadowColor='rgba(0,0,0,.62)'; g.shadowBlur=16; g.shadowOffsetY=5;
+  g.fillStyle='#fdf9f1'; g.beginPath(); g.roundRect(cardX,cardY,cardW,cardH,10); g.fill(); g.restore();
+  const pad=13, wx=cardX+pad, wy=cardY+pad, ww=cardW-pad*2, wh=cardH-pad*2;
+  g.save(); g.beginPath(); g.roundRect(wx,wy,ww,wh,4); g.clip();
+  g.fillStyle='#0c0a11'; g.fillRect(wx,wy,ww,wh);
+  const iw=img.naturalWidth||img.width, ih=img.naturalHeight||img.height, k=Math.min(ww/iw,wh/ih), dw=iw*k, dh=ih*k;
+  g.drawImage(img,wx+(ww-dw)/2,wy+(wh-dh)/2,dw,dh); g.restore();
+  g.strokeStyle='rgba(255,226,168,.5)'; g.lineWidth=2; g.beginPath(); g.roundRect(wx,wy,ww,wh,4); g.stroke();
+  return {canvas:c,ratio:H/W};
+}
+function addHangingPhoto(img,i,n){
+  const t=hangCard(img), tex=giftTex(t.canvas);
+  const h=.13+(n>1?i/(n-1):0)*.64, a=i*2.399963+1.2, r=surfR(h)*1.1;
+  items.push({type:0,tex,ratio:t.ratio,tree:[Math.cos(a)*r,TREE_HEIGHT*h+.35,Math.sin(a)*r],scat:scatterPt(),
+    sizeT:1.2,sizeS:2.3,rot:(R()-.5)*.2,sd:R()*.6,m:0,f:0,born:time+i*.07});
+}
+function loadTreePhotos(){
+  HANG_PHOTOS.forEach((src,i)=>{ const img=new Image();
+    img.onload=()=>{ try{ addHangingPhoto(img,i,HANG_PHOTOS.length); }catch(e){ console.warn('photo build failed',src,e); } };
+    img.onerror=()=>console.warn('photo missing',src);
+    img.src=src; });
+}
+
 /* ================== state ================== */
 let time=0, last=performance.now(), angle=0, angV=0, build=0, star=0, mix=0, mixT=0, focus=null, beat=0;
 const title=$('#title'), ui=$('#ui');
@@ -808,9 +839,10 @@ function drawItems(dt){
   const show=clamp((build-.85)/.15,0,1);
   for(const {o,p} of list){
     gl.uniform3f(U.uC,p[0],p[1],p[2]); gl.uniform1f(U.uSize,o.sizeT+(o.sizeS-o.sizeT)*o.m); gl.uniform1f(U.uRot,o.rot+Math.sin(time*.8+o.sd*9)*.08*o.m); gl.uniform1f(U.uFocus,o.f);
-    gl.uniform1f(U.uType,o.type); gl.uniform1f(U.uAlpha,show*(o.born!==undefined?Math.min(1,(time-o.born)*1.5):1)*(o.dying!==undefined?Math.max(0,1-(time-o.dying)*1.8):1)*(focus&&focus!==o?.35:1));
+    gl.uniform1f(U.uType,o.type); let _a=show*(o.born!==undefined?Math.min(1,(time-o.born)*1.5):1)*(o.dying!==undefined?Math.max(0,1-(time-o.dying)*1.8):1)*(focus&&focus!==o?.35:1);
+    if(o.type===0&&projJS(p[0],p[1],p[2],angle).z>projJS(0,6,0,angle).z) _a*=.3; gl.uniform1f(U.uAlpha,_a);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,o.tex); gl.uniform1i(U.uTex,0);
-    gl.uniform1f(U.uRatio,o.type===2?o.ratio:1); gl.uniform1f(U.uFlip,1);
+    gl.uniform1f(U.uRatio,o.ratio||1); gl.uniform1f(U.uFlip,1);
     if(o.type===2){ const far=projJS(p[0],p[1],p[2],angle).z>projJS(0,1,0,angle).z&&o.m<.5, base=show*(far?.6:1)*(focus?.35:1);
       gl.uniform1f(U.uAlpha,base); gl.drawArrays(gl.TRIANGLES,0,6);
       gl.blendFunc(gl.SRC_ALPHA,gl.ONE); gl.uniform1f(U.uAlpha,base*(.12+.1*Math.sin(time*1.7+o.tw))); gl.drawArrays(gl.TRIANGLES,0,6); gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA); }
@@ -918,6 +950,7 @@ addEventListener('keydown',kick,true);
 $('#bMusic').addEventListener('click',()=>Music.toggle());
 
 window.__x={setTheme,BF,SN,WZ,setSnow,clear:()=>clearPhotos(),get build(){return build},set build(v){build=v},scatter:toggleScatter,addTestPhoto:addPhoto,get items(){return items},set focus(v){focus=v}};
+loadTreePhotos();
 requestAnimationFrame(frame);
 }
 </script>
